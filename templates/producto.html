@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import tarjeta, imagen_producto with context %}
-{% block titulo %}{{ articulo.nombre }} · Componentes PC{% endblock %}
+{% block titulo %}{{ articulo.nombre }} · {{ tienda }}{% endblock %}
 
 {% block contenido %}
 {% set precio = articulo.get('precio', 0) or 0 %}

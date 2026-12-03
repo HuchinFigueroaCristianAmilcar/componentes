@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block titulo %}Validar pase · {{ tienda }}{% endblock %}
+{% block encabezado %}<header class="page-head"><h1>Validar pase</h1><p>Escanea el QR del cliente o escribe su folio. La decisión la toma el servidor.</p></header>{% endblock %}
+
+{% block contenido %}
+<div class="row g-4" id="validador" data-csrf="{{ csrf_token() }}">
+  <div class="col-lg-6">
+    <section class="panel">
+      <h2 class="panel-title">Escáner</h2>
+      <div class="visor" id="visor" hidden>
+        <video id="video" playsinline muted></video>
+      </div>
+      <p class="small text-secondary" id="camara-msg">La cámara necesita permiso del navegador y una conexión segura (HTTPS).</p>
+      <div class="d-flex gap-2 flex-wrap mb-4">
+        <button type="button" class="btn btn-primary" id="btn-camara">Activar cámara</button>
+        <button type="button" class="btn btn-ghost" id="btn-parar" hidden>Detener cámara</button>
+      </div>
+      <form id="form-manual" class="row g-2" autocomplete="off">
+        <div class="col-12"><label for="codigo" class="form-label">Folio o código del pase (respaldo manual)</label></div>
+        <div class="col-8 col-sm-9"><input type="text" id="codigo" class="form-control" placeholder="GL-1A2B3C" maxlength="300" required></div>
+        <div class="col-4 col-sm-3 d-grid"><button class="btn btn-primary" type="submit">Validar</button></div>
+      </form>
+    </section>
+  </div>
+  <div class="col-lg-6">
+    <section class="panel resultado res-espera" id="resultado" aria-live="assertive">
+      <p class="res-titulo" id="res-titulo">Esperando un pase</p>
+      <p class="res-motivo" id="res-motivo">Escanea un QR o escribe un folio para validarlo.</p>
+      <dl class="res-datos" id="res-datos" hidden></dl>
+      <button type="button" class="btn btn-ghost mt-3" id="btn-otro" hidden>Escanear otro pase</button>
+    </section>
+    <div class="leyenda small text-secondary mt-3">
+      <span><i class="dot dot-verde"></i> Aceptado</span>
+      <span><i class="dot dot-rojo"></i> Rechazado</span>
+      <span><i class="dot dot-amarillo"></i> Revisar (cámara, red o datos)</span>
+    </div>
+  </div>
+</div>
+<script src="{{ url_for('static', filename='validar.js') }}"></script>
+{% endblock %}

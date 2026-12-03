@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "_pase.html" import tarjeta with context %}
+{% block titulo %}Pase {{ pedido.folio_publico }} · {{ tienda }}{% endblock %}
+{% block contenido %}
+<div class="col-lg-7 col-xl-6 mx-auto">
+  {{ tarjeta(pedido, url_pase) }}
+  <p class="text-secondary small text-center mt-3">Este pase se puede consultar con su enlace. El QR solo lleva un código; quien decide si es válido es {{ tienda }}.</p>
+  <div class="d-flex gap-2 justify-content-center flex-wrap mt-3 no-print">
+    <button type="button" class="btn btn-primary" id="compartir" data-url="{{ url_pase }}" data-titulo="Pase {{ pedido.folio_publico }}">Compartir pase</button>
+    <button type="button" class="btn btn-ghost" onclick="window.print()">Imprimir o guardar PDF</button>
+  </div>
+  <p class="small text-center text-secondary mt-2" id="compartir-msg" role="status"></p>
+</div>
+{% endblock %}

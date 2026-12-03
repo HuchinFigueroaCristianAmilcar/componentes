@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1020">
+  <title>Sin conexión · {{ tienda }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='estilos.css') }}">
+  <style>
+    body{min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0b1020;color:#e8ecf8;padding:1.5rem;font-family:Inter,system-ui,sans-serif}
+    .off{max-width:30rem;text-align:center}
+    .off h1{font-size:2rem;margin:.5rem 0}
+    .off p{color:#b4bfdc}
+    .off a.pase-guardado{display:block;margin:.4rem 0;padding:.7rem 1rem;border:1px solid #2a3566;border-radius:.8rem;color:#fff;text-decoration:none;background:#141b34}
+    .off button{margin-top:1rem;background:#5b5bf0;color:#fff;border:0;border-radius:.7rem;padding:.7rem 1.4rem;font-weight:600}
+  </style>
+</head>
+<body>
+  <main class="off">
+    <p aria-hidden="true" style="font-size:3rem;margin:0">📡</p>
+    <h1>Sin conexión</h1>
+    <p>No hay internet en este momento. Conéctate para continuar con tu compra.</p>
+    <div id="guardados" hidden>
+      <p class="mt-4"><strong>Pases guardados en este dispositivo</strong></p>
+      <div id="lista-pases"></div>
+    </div>
+    <button type="button" onclick="location.reload()">Reintentar</button>
+  </main>
+  <script>
+    if (window.caches) {
+      caches.open('glitch-pases-v1').then(function (c) { return c.keys(); }).then(function (claves) {
+        var lista = document.getElementById('lista-pases');
+        claves.forEach(function (r) {
+          var ruta = new URL(r.url).pathname;
+          if (ruta.indexOf('/pase/') !== 0) return;
+          var a = document.createElement('a');
+          a.className = 'pase-guardado'; a.href = ruta; a.textContent = 'Pase ' + ruta.slice(6, 12) + '…';
+          lista.appendChild(a);
+        });
+        if (lista.children.length) document.getElementById('guardados').hidden = false;
+      }).catch(function () {});
+    }
+  </script>
+</body>
+</html>

@@ -1,18 +1,37 @@
 {% extends "base.html" %}
-{% block titulo %}Pedido {{ pedido.referencia }} · Componentes PC{% endblock %}
+{% from "_pase.html" import tarjeta with context %}
+{% block titulo %}Pedido {{ pedido.folio_publico }} · {{ tienda }}{% endblock %}
 
 {% block contenido %}
 <div class="col-lg-8 mx-auto">
-  <div class="panel confirm">
+  <div class="panel confirm mb-4">
     <div class="confirm-icon" aria-hidden="true">✓</div>
     <h1>¡Gracias por tu compra!</h1>
-    <p class="text-secondary">Tu pedido <strong>{{ pedido.referencia }}</strong> quedó registrado el {{ pedido.fecha.strftime('%d/%m/%Y %H:%M') }}.</p>
-    <span class="status {{ 'status-on' if pedido.estado == 'Pagado' else 'status-wait' }}">{{ pedido.estado }}</span>
+    <p class="text-secondary">Tu pedido <strong>{{ pedido.folio_publico }}</strong> quedó registrado el {{ pedido.fecha.strftime('%d/%m/%Y %H:%M') }}. Este es tu pase digital.</p>
+  </div>
+
+  {{ tarjeta(pedido, url_pase) }}
+  <div class="d-flex gap-2 justify-content-center flex-wrap mt-3 no-print">
+    <a class="btn btn-ghost btn-sm" id="abrir-pase" href="{{ url_pase }}">Abrir pase</a>
+    <button type="button" class="btn btn-primary btn-sm" id="compartir" data-url="{{ url_pase }}" data-titulo="Pase {{ pedido.folio_publico }}">Compartir pase</button>
+    <button type="button" class="btn btn-ghost btn-sm" onclick="window.print()">Imprimir</button>
+    {% if pedido.estado == 'ACTIVO' %}
+    <form action="{{ url_for('cancelar_pedido', id=pedido._id) }}" method="post" onsubmit="return confirm('¿Cancelar este pase? Ya no podrá usarse.')">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-ghost btn-sm text-danger">Cancelar pase</button>
+    </form>
+    {% endif %}
+  </div>
+  <p class="small text-center text-secondary mt-2" id="compartir-msg" role="status"></p>
+
+  <div class="panel confirm mt-4">
+    <h2 class="panel-title">Detalle del pedido</h2>
+    <span class="status {{ 'status-on' if pedido.pago_estado == 'Pagado' else 'status-wait' }}">{{ pedido.pago_estado }}</span>
 
     {% if pedido.metodo != 'tarjeta' %}
     <div class="note mt-3">
       Para completar tu pago {{ 'por transferencia SPEI' if pedido.metodo == 'transferencia' else 'en efectivo en tienda' }}, usa la referencia
-      <strong>{{ pedido.referencia }}</strong> por <strong>{{ pedido.total|dinero }}</strong>. (Datos de pago de demostración.)
+      <strong>{{ pedido.folio_publico }}</strong> por <strong>{{ pedido.total|dinero }}</strong>. (Datos de pago de demostración.)
     </div>
     {% endif %}
 

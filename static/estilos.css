@@ -177,3 +177,70 @@ section[id] { scroll-margin-top: 6rem; }
 .site-footer a { color: #b9c2dc; text-decoration: none; line-height: 2; } .site-footer a:hover { color: #fff; }
 .site-footer hr { border-color: rgba(255,255,255,.1); }
 .site-footer .brand { font-size: 1.2rem; }
+
+/* ===== SmartPass: pase digital, validador, tablero ===== */
+:root { --pase-activo: #12a05c; --pase-usado: #4b6cf0; --pase-venc: #c98a09; --pase-canc: #d6405a; }
+
+.pase { background: linear-gradient(160deg, #0b1020 0%, #1b2350 100%); color: #e8ecf8; border-radius: 1.4rem; box-shadow: 0 18px 50px rgba(20,27,45,.3); overflow: hidden; border: 1px solid #2a3566; }
+.pase-head { display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.5rem; border-bottom: 1px dashed #2a3566; }
+.pase-head .brand { font-size: 1.35rem; font-weight: 700; color: #fff; }
+.pase-tipo { font-size: .75rem; letter-spacing: .14em; text-transform: uppercase; color: #8c9bd6; font-weight: 600; }
+.pase-body { display: flex; gap: 1.5rem; padding: 1.5rem; align-items: center; flex-wrap: wrap; }
+.pase-info { flex: 1 1 14rem; min-width: 0; }
+.pase-label { font-size: .7rem; letter-spacing: .12em; text-transform: uppercase; color: #8c9bd6; margin: 0 0 .15rem; }
+.pase-folio { font-family: var(--font-head); font-size: 2rem; font-weight: 700; letter-spacing: .04em; margin: 0 0 .4rem; color: #fff; }
+.pase-dato { margin: 0; font-size: 1rem; color: #dfe5f7; }
+.pase-items { list-style: none; padding: 0; margin: 0; font-size: .92rem; color: #c5cdea; }
+.pase-estado { display: inline-block; font-weight: 700; font-size: .85rem; letter-spacing: .08em; padding: .3rem .9rem; border-radius: 999px; background: var(--pase-activo); color: #fff; }
+.pase-qr-wrap { flex: 0 0 auto; text-align: center; margin: 0 auto; }
+.pase-qr { width: 210px; height: 210px; background: #fff; border-radius: 1rem; padding: .35rem; margin: 0 auto; }
+.pase-qr svg { width: 100%; height: 100%; display: block; }
+.pase-ayuda { font-size: .78rem; color: #9fb0e0; margin: .6rem 0 0; max-width: 210px; }
+.pase-pie { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .4rem; padding: .85rem 1.5rem; background: rgba(0,0,0,.25); font-size: .82rem; color: #b4bfdc; }
+.pase-actualizado { color: #7b88b8; }
+
+.estado-UTILIZADO .pase-estado, .pase-chip.estado-UTILIZADO { background: var(--pase-usado); }
+.estado-VENCIDO .pase-estado, .pase-chip.estado-VENCIDO { background: var(--pase-venc); }
+.estado-CANCELADO .pase-estado, .pase-chip.estado-CANCELADO { background: var(--pase-canc); }
+.pase-chip { display: inline-block; font-size: .72rem; font-weight: 700; letter-spacing: .06em; padding: .25rem .7rem; border-radius: 999px; color: #fff; background: var(--pase-activo); }
+.estado-UTILIZADO .pase-qr svg, .estado-VENCIDO .pase-qr svg, .estado-CANCELADO .pase-qr svg { opacity: .22; filter: grayscale(1); }
+.estado-UTILIZADO .pase-ayuda, .estado-VENCIDO .pase-ayuda, .estado-CANCELADO .pase-ayuda { visibility: hidden; }
+
+.visor { position: relative; border-radius: 1rem; overflow: hidden; background: #000; margin-bottom: .8rem; aspect-ratio: 4 / 3; }
+.visor video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.visor::after { content: ""; position: absolute; inset: 18%; border: 3px solid rgba(255,255,255,.85); border-radius: 1rem; pointer-events: none; }
+
+.resultado { text-align: center; padding: 2rem 1.5rem; border-width: 2px; transition: background .2s, border-color .2s; }
+.res-titulo { font-family: var(--font-head); font-size: 2.2rem; font-weight: 700; margin: 0 0 .3rem; }
+.res-motivo { font-size: 1.05rem; margin: 0; }
+.res-datos { display: grid; grid-template-columns: auto 1fr; gap: .3rem 1rem; text-align: left; margin: 1.2rem auto 0; max-width: 28rem; font-size: .95rem; }
+.res-datos dt { color: inherit; opacity: .75; font-weight: 600; }
+.res-datos dd { margin: 0; word-break: break-word; }
+.res-espera { background: #fff; border-color: var(--line); }
+.res-verde { background: #dff6ea; border-color: #12a05c; color: #0b6b3c; }
+.res-rojo { background: #fde4e9; border-color: #d6405a; color: #a1263c; }
+.res-amarillo { background: #fff4d6; border-color: #e0a512; color: #7a5600; }
+.leyenda { display: flex; gap: 1rem; flex-wrap: wrap; }
+.dot { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; margin-right: .3rem; }
+.dot-verde { background: #12a05c; } .dot-rojo { background: #d6405a; } .dot-amarillo { background: #e0a512; }
+
+.kpi { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 1.1rem 1.2rem; box-shadow: var(--shadow); border-top: 4px solid var(--brand); height: 100%; }
+.kpi-n { font-family: var(--font-head); font-size: 2.6rem; font-weight: 700; line-height: 1; margin: 0; }
+.kpi-l { margin: .35rem 0 0; color: var(--muted); font-size: .9rem; font-weight: 600; }
+.kpi-s { margin: .15rem 0 0; color: var(--muted); font-size: .78rem; }
+.kpi-activo { border-top-color: var(--pase-activo); } .kpi-usado { border-top-color: var(--pase-usado); } .kpi-venc { border-top-color: var(--pase-venc); }
+.barra-fila { display: grid; grid-template-columns: 6.5rem 1fr 2.5rem; align-items: center; gap: .6rem; margin-bottom: .7rem; }
+.barra-et { font-size: .9rem; font-weight: 600; } .barra-n { font-weight: 700; text-align: right; }
+.barra-pista { background: #eef1f8; border-radius: 999px; height: 1.1rem; overflow: hidden; }
+.barra { display: block; height: 100%; border-radius: 999px; min-width: 4px; transition: width .4s; }
+.b-activo { background: var(--pase-activo); } .b-usado { background: var(--pase-usado); } .b-venc { background: var(--pase-venc); } .b-canc { background: var(--pase-canc); }
+
+@media (max-width: 575.98px) {
+  .pase-folio { font-size: 1.6rem; } .res-titulo { font-size: 1.7rem; }
+  .pase-qr { width: 190px; height: 190px; } .barra-fila { grid-template-columns: 5.2rem 1fr 2rem; }
+}
+@media print {
+  .no-print, .toast-zone { display: none !important; }
+  body { background: #fff !important; }
+  .pase { box-shadow: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block titulo %}Tablero · {{ tienda }}{% endblock %}
+{% block encabezado %}
+<header class="page-head d-flex flex-wrap justify-content-between align-items-end gap-3">
+  <div><h1>Tablero de pases</h1><p>Los números salen directo de MongoDB.</p></div>
+  <div class="text-end">
+    <p class="small text-secondary mb-1">Última actualización: <strong id="actualizado">—</strong></p>
+    <button type="button" class="btn btn-ghost btn-sm" id="btn-actualizar">Actualizar datos</button>
+  </div>
+</header>
+{% endblock %}
+
+{% block contenido %}
+<div id="tablero">
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3"><div class="kpi kpi-total"><p class="kpi-n" id="k-total">–</p><p class="kpi-l">Total de reservas</p></div></div>
+    <div class="col-6 col-lg-3"><div class="kpi kpi-activo"><p class="kpi-n" id="k-activas">–</p><p class="kpi-l">Activas</p></div></div>
+    <div class="col-6 col-lg-3"><div class="kpi kpi-usado"><p class="kpi-n" id="k-utilizadas">–</p><p class="kpi-l">Utilizadas</p></div></div>
+    <div class="col-6 col-lg-3"><div class="kpi kpi-venc"><p class="kpi-n" id="k-vencidas-canc">–</p><p class="kpi-l">Vencidas o canceladas</p><p class="kpi-s" id="k-detalle"></p></div></div>
+  </div>
+
+  <div class="row g-4">
+    <div class="col-lg-6">
+      <section class="panel h-100">
+        <h2 class="panel-title">Pases por estado</h2>
+        <div id="grafica" class="barras" role="img" aria-label="Gráfica de barras con los pases por estado"></div>
+        <p class="mt-4 mb-1 text-secondary small">Producto más solicitado</p>
+        <p class="h5 mb-0" id="mas-solicitado">—</p>
+      </section>
+    </div>
+    <div class="col-lg-6">
+      <section class="panel h-100 p-0 overflow-hidden">
+        <h2 class="panel-title p-3 pb-0">Últimas validaciones</h2>
+        <div class="table-responsive">
+          <table class="table align-middle mb-0 tabla-tienda">
+            <caption class="visually-hidden">Últimos intentos de validación</caption>
+            <thead><tr><th scope="col">Hora</th><th scope="col">Folio</th><th scope="col">Resultado</th><th scope="col">Operador</th></tr></thead>
+            <tbody id="ultimas"><tr><td colspan="4" class="text-secondary">Cargando…</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </div>
+  <p class="small text-secondary mt-3" id="tablero-msg" role="status">Se actualiza solo cada 10 segundos.</p>
+</div>
+<script src="{{ url_for('static', filename='tablero.js') }}"></script>
+{% endblock %}

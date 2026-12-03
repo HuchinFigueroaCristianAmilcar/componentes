@@ -3,24 +3,31 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block titulo %}GLITCH · Tienda de hardware{% endblock %}</title>
+  <title>{% block titulo %}{{ tienda }} · Tienda de hardware{% endblock %}</title>
   <meta name="description" content="Tienda en línea de componentes de PC: procesadores, tarjetas gráficas, memorias y más.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <meta name="theme-color" content="#0b1020">
+  <link rel="manifest" href="{{ url_for('manifest') }}">
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='icons/favicon.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="{{ tienda }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='bootstrap/css/bootstrap.min.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='estilos.css') }}">
 </head>
 <body>
-  <div class="topbar">Envío gratis en compras desde {{ envio_gratis|dinero }} · Pago seguro · Garantía en todos los componentes</div>
+  <div class="topbar no-print">Envío gratis en compras desde {{ envio_gratis|dinero }} · Pago seguro · Garantía en todos los componentes</div>
 
-  <nav class="navbar navbar-expand-lg site-nav sticky-top" data-bs-theme="dark" aria-label="Menú principal">
+  <nav class="navbar navbar-expand-lg site-nav sticky-top no-print" data-bs-theme="dark" aria-label="Menú principal">
     <div class="container">
       <a class="navbar-brand brand" href="{{ url_for('inicio') }}">
         <span class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>
         </span>
-        <span>GLITCH<span class="brand-accent">PC</span></span>
+        <span>{{ tienda }}<span class="brand-accent">.</span></span>
       </a>
       <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#menuPrincipal" aria-controls="menuPrincipal" aria-expanded="false" aria-label="Abrir o cerrar menú">
         <span class="navbar-toggler-icon"></span>
@@ -33,6 +40,8 @@
           <li class="nav-item"><a class="nav-link {% if request.endpoint == 'ayuda' %}active{% endif %}" href="{{ url_for('ayuda') }}">Ayuda</a></li>
           {% if usuario and usuario.rol == 'admin' %}
           <li class="nav-item"><a class="nav-link {% if request.endpoint in ('admin','editar') %}active{% endif %}" href="{{ url_for('admin') }}">Administrar</a></li>
+          <li class="nav-item"><a class="nav-link {% if request.endpoint == 'validar' %}active{% endif %}" href="{{ url_for('validar') }}">Validar</a></li>
+          <li class="nav-item"><a class="nav-link {% if request.endpoint == 'tablero' %}active{% endif %}" href="{{ url_for('tablero') }}">Tablero</a></li>
           {% endif %}
         </ul>
         <div class="nav-actions d-flex align-items-lg-center flex-column flex-lg-row gap-2">
@@ -43,7 +52,9 @@
             </button>
             <ul class="dropdown-menu dropdown-menu-end">
               <li><a class="dropdown-item" href="{{ url_for('mis_pedidos') }}">Mis pedidos</a></li>
-              {% if usuario.rol == 'admin' %}<li><a class="dropdown-item" href="{{ url_for('admin') }}">Panel de productos</a></li>{% endif %}
+              {% if usuario.rol == 'admin' %}<li><a class="dropdown-item" href="{{ url_for('admin') }}">Panel de productos</a></li>
+              <li><a class="dropdown-item" href="{{ url_for('validar') }}">Validar pase</a></li>
+              <li><a class="dropdown-item" href="{{ url_for('tablero') }}">Tablero</a></li>{% endif %}
               <li><hr class="dropdown-divider"></li>
               <li>
                 <form action="{{ url_for('logout') }}" method="post">
@@ -86,11 +97,11 @@
     {% block contenido %}{% endblock %}
   </main>
 
-  <footer class="site-footer">
+  <footer class="site-footer no-print">
     <div class="container">
       <div class="row g-4">
         <div class="col-lg-4">
-          <div class="brand mb-2"><span>Componentes<span class="brand-accent">PC</span></span></div>
+          <div class="brand mb-2"><span>{{ tienda }}<span class="brand-accent">.</span></span></div>
           <p class="small mb-0">Hardware para armar, mejorar y optimizar tu computadora, con precios claros y envíos a todo México.</p>
         </div>
         <div class="col-6 col-lg-2">
@@ -118,9 +129,12 @@
         </div>
       </div>
       <hr>
-      <p class="small mb-0 text-center">Laboratorio de Aplicaciones Web · Proyecto Componentes v2.0</p>
+      <p class="small mb-0 text-center">Laboratorio de Aplicaciones Web · Proyecto {{ tienda }} v3.0
+        <button type="button" class="btn btn-ghost btn-sm ms-2" id="btn-instalar" hidden>Instalar app</button></p>
     </div>
   </footer>
   <script src="{{ url_for('static', filename='bootstrap/js/bootstrap.bundle.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='pwa.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='pase.js') }}" defer></script>
 </body>
 </html>

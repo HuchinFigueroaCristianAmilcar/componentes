@@ -1,0 +1,36 @@
+{# Tarjeta del pase digital. Se usa en el pedido y en la consulta pública. #}
+{% macro tarjeta(p, enlace) %}
+<article class="pase estado-{{ p.estado }}" id="pase" data-token="{{ p.token_qr }}" aria-label="Pase digital {{ p.folio_publico }}">
+  <header class="pase-head">
+    <div class="brand"><span>{{ tienda }}<span class="brand-accent">.</span></span></div>
+    <span class="pase-tipo">Pase de entrega</span>
+  </header>
+  <div class="pase-body">
+    <div class="pase-info">
+      <p class="pase-label">Folio</p>
+      <p class="pase-folio" id="pase-folio">{{ p.folio_publico }}</p>
+      <span class="pase-estado" id="pase-estado" role="status">{{ p.estado }}</span>
+      <p class="pase-label mt-3">Cliente</p>
+      <p class="pase-dato">{{ (p.get('envio_a') or {}).get('nombre', '')[:40].split(' ')[0] }}</p>
+      <p class="pase-label mt-2">Pedido</p>
+      <ul class="pase-items">
+        {% for i in p['items'] %}<li>{{ i.cantidad }} × {{ i.nombre }}</li>{% endfor %}
+      </ul>
+      <p class="pase-dato mt-2"><strong>{{ p.total|dinero }}</strong> · {{ p.get('pago_estado', 'Pagado') }}</p>
+    </div>
+    <div class="pase-qr-wrap">
+      <div class="pase-qr">{{ qr_svg(enlace) }}</div>
+      <p class="pase-ayuda" id="pase-ayuda">Muestra este código al recibir tu pedido.</p>
+    </div>
+  </div>
+  <footer class="pase-pie">
+    <span id="pase-nota">
+      {% if p.estado == 'ACTIVO' %}Vigente hasta {{ p.vence_en.strftime('%d/%m/%Y %H:%M') }}
+      {% elif p.estado == 'UTILIZADO' %}Utilizado el {{ p.utilizado_en.strftime('%d/%m/%Y %H:%M') }}
+      {% elif p.estado == 'VENCIDO' %}Venció el {{ p.vence_en.strftime('%d/%m/%Y %H:%M') }}
+      {% else %}Pase cancelado{% endif %}
+    </span>
+    <span class="pase-actualizado">Estado consultado {{ now_texto() }}</span>
+  </footer>
+</article>
+{% endmacro %}

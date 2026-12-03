@@ -1,18 +1,31 @@
 from flask import (
     Flask, render_template, request, redirect, url_for, abort, jsonify,
-    session, flash,
+    session, flash, Response, send_from_directory, make_response,
 )
+from markupsafe import Markup
+from werkzeug.middleware.proxy_fix import ProxyFix
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 from bson import ObjectId
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import wraps
 from werkzeug.security import generate_password_hash, check_password_hash
 import os
 import re
 import secrets
+import time
+
+from qr import svg_qr
+
+# Los pases guardan fechas con la hora local de la tienda (Cancún), no la del servidor.
+os.environ.setdefault("TZ", "America/Cancun")
+if hasattr(time, "tzset"):
+    time.tzset()
 
 app = Flask(__name__)
+if os.environ.get("RENDER"):
+    # Render trabaja detrás de un proxy HTTPS: así los enlaces del QR salen con https://
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
 
 # Clave para firmar las sesiones (login y carrito). Definela en Render.
 clave = os.environ.get("SECRET_KEY")
@@ -41,9 +54,13 @@ base_datos = cliente["componentes"]
 articulos = base_datos["articulos"]
 usuarios = base_datos["usuarios"]
 pedidos = base_datos["pedidos"]
+validaciones = base_datos["validaciones"]
 
+NOMBRE_TIENDA = os.environ.get("NOMBRE_TIENDA", "Glitch")
 ENVIO_COSTO = 129.0
 ENVIO_GRATIS_DESDE = 2000.0
+VIGENCIA_DIAS = int(os.environ.get("VIGENCIA_DIAS", "7"))  # días que dura un pase
+ESTADOS_PASE = ("ACTIVO", "UTILIZADO", "VENCIDO", "CANCELADO")
 
 def leer_formulario(datos=None):
     if datos is None:
@@ -151,6 +168,7 @@ def inyectar_globales():
         "usuario": usuario_actual(),
         "carrito_total": sum(carrito.values()) if isinstance(carrito, dict) else 0,
         "envio_gratis": ENVIO_GRATIS_DESDE,
+        "tienda": NOMBRE_TIENDA,
     }
 
 @app.template_filter("dinero")
@@ -430,9 +448,11 @@ def pago():
                 "pago.html", lineas=lineas, subtotal=subtotal, envio=envio,
                 total=total, form=request.form,
             ), 400
+        ahora = datetime.now()
+        folio = nuevo_folio()
         pedido = {
             "usuario_id": session["usuario_id"],
-            "fecha": datetime.now(),
+            "fecha": ahora,
             "items": [
                 {"id": l["id"], "nombre": l["articulo"]["nombre"],
                  "precio": l["precio"], "cantidad": l["cantidad"]}
@@ -441,9 +461,10 @@ def pago():
             "subtotal": subtotal, "envio": envio, "total": total,
             "envio_a": {k: datos[k] for k in ("nombre", "telefono", "direccion", "ciudad", "cp")},
             "metodo": datos["metodo"],
-            "estado": "Pagado" if datos["metodo"] == "tarjeta" else "Pendiente de pago",
-            "referencia": "PC-" + secrets.token_hex(4).upper(),
+            "pago_estado": "Pagado" if datos["metodo"] == "tarjeta" else "Pendiente de pago",
+            "referencia": folio,
         }
+        pedido.update(campos_pase(folio, ahora))
         if "tarjeta_ultimos4" in datos:
             pedido["tarjeta_ultimos4"] = datos["tarjeta_ultimos4"]
         pedido_id = pedidos.insert_one(pedido).inserted_id
@@ -466,13 +487,32 @@ def buscar_pedido(id):
 @app.route("/pedido/<id>")
 @login_requerido
 def pedido(id):
-    return render_template("pedido.html", pedido=buscar_pedido(id))
+    p = cargar_pase(buscar_pedido(id))
+    return render_template("pedido.html", pedido=p, url_pase=url_pase(p["token_qr"]))
 
 @app.route("/mis-pedidos")
 @login_requerido
 def mis_pedidos():
-    lista = list(pedidos.find({"usuario_id": session["usuario_id"]}).sort("fecha", -1))
+    vencer_pases()
+    lista = [asegurar_pase(p) for p in pedidos.find({"usuario_id": session["usuario_id"]}).sort("fecha", -1)]
     return render_template("pedidos.html", pedidos=lista)
+
+@app.route("/pedido/<id>/cancelar", methods=["POST"])
+@login_requerido
+def cancelar_pedido(id):
+    p = cargar_pase(buscar_pedido(id))  # solo el dueño o el admin llegan aquí
+    quien = usuario_actual()["nombre"]
+    ahora = datetime.now()
+    resultado = pedidos.update_one(
+        {"_id": p["_id"], "estado": "ACTIVO"},
+        {"$set": {"estado": "CANCELADO", "cancelado_en": ahora},
+         "$push": {"historial": {"estado": "CANCELADO", "fecha": ahora, "por": quien}}},
+    )
+    if resultado.modified_count == 1:
+        flash("El pase %s fue cancelado." % p["folio_publico"], "info")
+    else:
+        flash("Solo se pueden cancelar pases ACTIVOS.", "warning")
+    return redirect(url_for("pedido", id=str(p["_id"])))
 
 # ---------------------------------------------------------------------------
 # Panel de administración: CRUD de productos (mismas rutas de siempre)
@@ -511,17 +551,47 @@ def eliminar(id):
     return redirect(url_for("admin"))
 
 EJEMPLOS = [
+    # CPU
     ("AMD Ryzen 7 7800X3D", "CPU", 8499, "8 núcleos y 96 MB de caché 3D V-Cache. Ideal para gaming de alto rendimiento."),
+    ("AMD Ryzen 5 7600X", "CPU", 4699, "6 núcleos a hasta 5.3 GHz en socket AM5. Excelente para gaming y trabajo diario."),
+    ("AMD Ryzen 9 7950X", "CPU", 11999, "16 núcleos y 32 hilos para edición, render y multitarea extrema."),
     ("Intel Core i5-14600K", "CPU", 6299, "14 núcleos (6P + 8E) con desbloqueo para overclock. Gran equilibrio precio-rendimiento."),
+    ("Intel Core i7-14700K", "CPU", 9399, "20 núcleos y hasta 5.6 GHz. Potencia para jugar y crear contenido."),
+    ("Intel Core i3-12100F", "CPU", 1799, "4 núcleos, socket LGA1700. La opción económica para armar tu primera PC."),
+    # GPU
+    ("NVIDIA GeForce RTX 4060", "GPU", 7499, "8 GB GDDR6, DLSS 3 y bajo consumo para 1080p a máxima calidad."),
     ("NVIDIA GeForce RTX 4070 Super", "GPU", 15999, "12 GB GDDR6X, DLSS 3 y ray tracing para 1440p fluido."),
+    ("NVIDIA GeForce RTX 4080 Super", "GPU", 24999, "16 GB GDDR6X para 4K con trazado de rayos."),
+    ("AMD Radeon RX 7600", "GPU", 5499, "8 GB GDDR6 con RDNA 3. Muy buena relación precio-rendimiento en 1080p."),
     ("AMD Radeon RX 7800 XT", "GPU", 12499, "16 GB GDDR6 y arquitectura RDNA 3. Excelente en 1440p."),
-    ("Kingston Fury Beast 32GB DDR5", "RAM", 2399, "Kit 2x16 GB a 6000 MHz con perfil XMP 3.0."),
+    ("AMD Radeon RX 7900 XTX", "GPU", 21999, "24 GB GDDR6 para jugar en 4K sin concesiones."),
+    # RAM
     ("Corsair Vengeance 16GB DDR4", "RAM", 899, "Kit 2x8 GB a 3200 MHz, compatible con la mayoría de plataformas."),
-    ("Samsung 980 Pro 1TB NVMe", "SSD", 2299, "PCIe 4.0 con lecturas de hasta 7,000 MB/s."),
+    ("Kingston Fury Beast 32GB DDR4", "RAM", 1399, "Kit 2x16 GB a 3600 MHz con perfil XMP."),
+    ("Kingston Fury Beast 32GB DDR5", "RAM", 2399, "Kit 2x16 GB a 6000 MHz con perfil XMP 3.0."),
+    ("G.Skill Trident Z5 RGB 32GB DDR5", "RAM", 2999, "Kit 2x16 GB a 6400 MHz con iluminación RGB."),
+    ("Crucial 64GB DDR5 5600", "RAM", 4399, "Kit 2x32 GB para estaciones de trabajo y edición pesada."),
+    # SSD
     ("WD Blue SN580 500GB", "SSD", 899, "NVMe PCIe 4.0 económico para sistema y aplicaciones."),
+    ("Kingston NV2 1TB", "SSD", 1199, "NVMe PCIe 4.0 con hasta 3,500 MB/s de lectura."),
+    ("Samsung 980 Pro 1TB NVMe", "SSD", 2299, "PCIe 4.0 con lecturas de hasta 7,000 MB/s."),
+    ("Samsung 990 Pro 2TB NVMe", "SSD", 4499, "PCIe 4.0 de alto rendimiento para juegos y trabajo profesional."),
+    ("Crucial MX500 1TB SATA", "SSD", 1399, "SSD SATA fiable para renovar equipos antiguos."),
+    # Motherboard
     ("ASUS TUF B650-PLUS WiFi", "Motherboard", 4399, "Socket AM5, DDR5, WiFi 6 y PCIe 5.0."),
+    ("MSI MAG B760 Tomahawk WiFi", "Motherboard", 4199, "Socket LGA1700, DDR5, WiFi 6E y gran disipación VRM."),
+    ("Gigabyte B550 Aorus Elite", "Motherboard", 2699, "Socket AM4, DDR4 y PCIe 4.0. Ideal para actualizar un Ryzen 5000."),
+    ("ASUS ROG Strix Z790-E", "Motherboard", 8999, "Placa premium LGA1700 con DDR5, WiFi 6E y PCIe 5.0."),
+    # Fuente
+    ("EVGA 600 W1 600W", "Fuente", 899, "80 Plus White para equipos de gama básica."),
+    ("Corsair CX650M 650W", "Fuente", 1499, "80 Plus Bronze semimodular para equipos de gama media."),
     ("Corsair RM850e 850W", "Fuente", 2699, "80 Plus Gold, modular y silenciosa. Compatible con ATX 3.0."),
+    ("Seasonic Focus GX-1000 1000W", "Fuente", 3999, "80 Plus Gold totalmente modular para configuraciones de alto consumo."),
+    # Gabinete
     ("NZXT H5 Flow", "Gabinete", 1799, "Torre media con excelente flujo de aire y gestión de cables."),
+    ("Cooler Master MasterBox Q300L", "Gabinete", 999, "Micro-ATX compacto con filtros de polvo magnéticos."),
+    ("Lian Li Lancool 216", "Gabinete", 2599, "Torre con dos ventiladores de 160 mm y panel de vidrio templado."),
+    ("Corsair 4000D Airflow", "Gabinete", 2299, "Torre media con frente perforado para máxima ventilación."),
 ]
 
 @app.route("/admin/ejemplos", methods=["POST"])
@@ -538,6 +608,282 @@ def admin_ejemplos():
     flash("Se cargaron %d productos de ejemplo." % nuevos, "success")
     return redirect(url_for("admin"))
 
+# ---------------------------------------------------------------------------
+# SmartPass 360: pase digital con QR, validación, tablero y PWA
+# ---------------------------------------------------------------------------
+# Un pedido es la "reserva": al pagar recibe un folio, un token secreto para el
+# QR y el estado ACTIVO. Quien decide si un pase vale es esta API, no el QR.
+app.jinja_env.globals["qr_svg"] = lambda texto: Markup(svg_qr(texto))
+app.jinja_env.globals["now_texto"] = lambda: datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+
+def nuevo_folio():
+    for _ in range(20):
+        folio = "GL-" + secrets.token_hex(3).upper()
+        if not pedidos.find_one({"folio_publico": folio}):
+            return folio
+    return "GL-" + secrets.token_hex(5).upper()
+
+def campos_pase(folio, creado):
+    return {
+        "folio_publico": folio,
+        "token_qr": secrets.token_urlsafe(16),  # aleatorio: no contiene datos personales
+        "estado": "ACTIVO",
+        "creado_en": creado,
+        "vence_en": creado + timedelta(days=VIGENCIA_DIAS),
+        "utilizado_en": None,
+        "validado_por": None,
+        "historial": [{"estado": "ACTIVO", "fecha": creado, "por": "sistema"}],
+    }
+
+def asegurar_pase(p):
+    """Pedidos hechos antes de SmartPass no tienen pase: se les crea al consultarlos."""
+    if p.get("token_qr") and p.get("folio_publico"):
+        return p
+    viejo = p.get("estado")
+    cambios = campos_pase(p.get("referencia") or nuevo_folio(), p.get("fecha") or datetime.now())
+    cambios["pago_estado"] = p.get("pago_estado") or (
+        viejo if viejo in ("Pagado", "Pendiente de pago") else "Pagado")
+    cambios["referencia"] = cambios["folio_publico"]
+    pedidos.update_one({"_id": p["_id"], "token_qr": {"$exists": False}}, {"$set": cambios})
+    return pedidos.find_one({"_id": p["_id"]})
+
+def vencer_pases():
+    """Marca como VENCIDO todo pase ACTIVO cuya fecha límite ya pasó."""
+    ahora = datetime.now()
+    pedidos.update_many(
+        {"estado": "ACTIVO", "vence_en": {"$lt": ahora}},
+        {"$set": {"estado": "VENCIDO"},
+         "$push": {"historial": {"estado": "VENCIDO", "fecha": ahora, "por": "sistema"}}},
+    )
+
+def cargar_pase(p):
+    p = asegurar_pase(p)
+    if p["estado"] == "ACTIVO" and p["vence_en"] < datetime.now():
+        vencer_pases()
+        p = pedidos.find_one({"_id": p["_id"]})
+    return p
+
+def url_pase(token):
+    base = os.environ.get("PUBLIC_URL", "").rstrip("/") or request.url_root.rstrip("/")
+    return base + url_for("pase", token=token)
+
+TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
+
+def buscar_pedido_por_codigo(codigo):
+    """Acepta el token, el enlace completo del QR o el folio escrito a mano."""
+    if not isinstance(codigo, str):
+        abort(400, description="El código debe ser texto.")
+    codigo = codigo.strip()
+    if not codigo or len(codigo) > 300:
+        abort(400, description="Escribe o escanea un código válido.")
+    en_enlace = re.search(r"/pase/([A-Za-z0-9_-]{16,64})(?:[/?#]|$)", codigo)
+    if en_enlace:
+        return pedidos.find_one({"token_qr": en_enlace.group(1)})
+    if TOKEN_RE.match(codigo):
+        return pedidos.find_one({"token_qr": codigo})
+    folio = codigo.upper().replace(" ", "")
+    if re.fullmatch(r"[A-Z]{2}-[0-9A-F]{6,10}", folio):
+        return pedidos.find_one({"folio_publico": folio})
+    return None
+
+def pase_publico(p):
+    """Solo lo necesario para mostrar el pase: sin dirección, teléfono ni pago."""
+    return {
+        "folio": p["folio_publico"],
+        "estado": p["estado"],
+        "cliente": p.get("envio_a", {}).get("nombre", "").split(" ")[0],
+        "productos": ["%d × %s" % (i["cantidad"], i["nombre"]) for i in p.get("items", [])],
+        "total": p.get("total", 0),
+        "creado_en": p["creado_en"].isoformat(),
+        "vence_en": p["vence_en"].isoformat(),
+        "utilizado_en": p["utilizado_en"].isoformat() if p.get("utilizado_en") else None,
+    }
+
+@app.route("/pase/<token>")
+def pase(token):
+    """Consulta pública del pase por su token (lo que abre el QR con la cámara)."""
+    if not TOKEN_RE.match(token):
+        abort(404, description="Este pase no existe.")
+    p = pedidos.find_one({"token_qr": token})
+    if p is None:
+        abort(404, description="Este pase no existe.")
+    p = cargar_pase(p)
+    return render_template("pase.html", pedido=p, url_pase=url_pase(token))
+
+@app.route("/api/pase/<token>")
+def api_pase(token):
+    if not TOKEN_RE.match(token):
+        abort(404, description="PASE NO ENCONTRADO")
+    p = pedidos.find_one({"token_qr": token})
+    if p is None:
+        abort(404, description="PASE NO ENCONTRADO")
+    return jsonify(pase_publico(cargar_pase(p)))
+
+def api_admin_requerido(vista):
+    @wraps(vista)
+    def envoltura(*args, **kwargs):
+        usuario = usuario_actual()
+        if not usuario:
+            abort(401, description="Inicia sesión como administrador.")
+        if usuario["rol"] != "admin":
+            abort(403, description="Solo el personal autorizado puede validar pases.")
+        enviado = request.headers.get("X-CSRF-Token", "")
+        if request.method != "GET" and (
+                not enviado or not secrets.compare_digest(enviado, session.get("csrf", ""))):
+            abort(400, description="La sesión expiró. Recarga la página.")
+        return vista(*args, **kwargs)
+    return envoltura
+
+def registrar_validacion(p, codigo_texto, resultado, motivo, operador, ahora):
+    validaciones.insert_one({
+        "fecha": ahora,
+        "folio": p["folio_publico"] if p else None,
+        "resultado": resultado,
+        "motivo": motivo,
+        "por": operador,
+        "pedido_id": p["_id"] if p else None,
+        "recibido": codigo_texto[:40],
+    })
+
+MOTIVOS = {
+    "UTILIZADO": "PASE YA UTILIZADO",
+    "VENCIDO": "PASE VENCIDO",
+    "CANCELADO": "PASE CANCELADO",
+}
+
+@app.route("/api/validar", methods=["POST"])
+@api_admin_requerido
+def api_validar():
+    cuerpo = request.get_json(silent=True)
+    if not isinstance(cuerpo, dict) or "codigo" not in cuerpo:
+        abort(400, description="Envía un JSON con el campo codigo.")
+    operador = usuario_actual()["nombre"]
+    codigo = cuerpo["codigo"]
+    vencer_pases()
+    p = buscar_pedido_por_codigo(codigo)
+    ahora = datetime.now()
+    if p is None:
+        registrar_validacion(None, str(codigo), "RECHAZADO", "NO_ENCONTRADO", operador, ahora)
+        return jsonify({"resultado": "RECHAZADO", "estado": "NO_ENCONTRADO",
+                        "motivo": "PASE NO ENCONTRADO"}), 404
+    # Un solo paso atómico: solo cambia si sigue ACTIVO y vigente. Si dos personas
+    # escanean a la vez, únicamente la primera logra el cambio a UTILIZADO.
+    cambio = pedidos.update_one(
+        {"_id": p["_id"], "estado": "ACTIVO", "vence_en": {"$gt": ahora}},
+        {"$set": {"estado": "UTILIZADO", "utilizado_en": ahora, "validado_por": operador},
+         "$push": {"historial": {"estado": "UTILIZADO", "fecha": ahora, "por": operador}}},
+    )
+    if cambio.modified_count == 1:
+        registrar_validacion(p, str(codigo), "ACEPTADO", "OK", operador, ahora)
+        datos = pase_publico(pedidos.find_one({"_id": p["_id"]}))
+        datos.update({"resultado": "ACEPTADO", "validado_en": ahora.isoformat(),
+                      "pago": p.get("pago_estado", "Pagado")})
+        return jsonify(datos), 200
+    actual = pedidos.find_one({"_id": p["_id"]})
+    if actual["estado"] == "ACTIVO":  # seguía ACTIVO pero ya pasó su fecha límite
+        vencer_pases()
+        actual = pedidos.find_one({"_id": p["_id"]})
+    motivo = MOTIVOS.get(actual["estado"], "PASE NO VÁLIDO")
+    registrar_validacion(actual, str(codigo), "RECHAZADO", actual["estado"], operador, ahora)
+    datos = pase_publico(actual)  # conserva la hora original de utilización
+    datos.update({"resultado": "RECHAZADO", "motivo": motivo})
+    return jsonify(datos), 409
+
+@app.route("/validar")
+@admin_requerido
+def validar():
+    return render_template("validar.html")
+
+def estadisticas():
+    vencer_pases()
+    for p in pedidos.find({"token_qr": {"$exists": False}}):
+        asegurar_pase(p)
+    todos = list(pedidos.find({"token_qr": {"$exists": True}}))
+    conteo = {e: 0 for e in ESTADOS_PASE}
+    producto_cantidad = {}
+    for p in todos:
+        conteo[p.get("estado", "ACTIVO")] = conteo.get(p.get("estado", "ACTIVO"), 0) + 1
+        if p.get("estado") != "CANCELADO":
+            for i in p.get("items", []):
+                producto_cantidad[i["nombre"]] = producto_cantidad.get(i["nombre"], 0) + int(i["cantidad"])
+    mas = max(producto_cantidad.items(), key=lambda kv: (kv[1], kv[0]), default=None)
+    ultimas = []
+    for v in validaciones.find().sort("fecha", -1).limit(8):
+        ultimas.append({
+            "folio": v.get("folio") or "—",
+            "resultado": v["resultado"],
+            "motivo": v.get("motivo", ""),
+            "hora": v["fecha"].strftime("%d/%m %H:%M:%S"),
+            "por": v.get("por", ""),
+        })
+    hoy = datetime.now().date()
+    dias = []
+    for n in range(6, -1, -1):
+        dia = hoy - timedelta(days=n)
+        dias.append({
+            "dia": dia.strftime("%d/%m"),
+            "total": sum(1 for p in todos if p["creado_en"].date() == dia),
+        })
+    return {
+        "total": len(todos),
+        "activas": conteo["ACTIVO"],
+        "utilizadas": conteo["UTILIZADO"],
+        "vencidas": conteo["VENCIDO"],
+        "canceladas": conteo["CANCELADO"],
+        "mas_solicitado": {"nombre": mas[0], "cantidad": mas[1]} if mas else None,
+        "ultimas_validaciones": ultimas,
+        "por_dia": dias,
+        "actualizado": datetime.now().strftime("%d/%m/%Y %H:%M:%S"),
+    }
+
+@app.route("/tablero")
+@admin_requerido
+def tablero():
+    return render_template("tablero.html")
+
+@app.route("/api/estadisticas")
+@api_admin_requerido
+def api_estadisticas():
+    respuesta = jsonify(estadisticas())
+    respuesta.headers["Cache-Control"] = "no-store"
+    return respuesta
+
+# --- PWA: manifest, service worker y página sin conexión ---------------------
+@app.route("/manifest.webmanifest")
+def manifest():
+    datos = {
+        "name": NOMBRE_TIENDA + " · Tienda de hardware",
+        "short_name": NOMBRE_TIENDA,
+        "description": "Tienda de componentes de PC con pase digital QR.",
+        "lang": "es",
+        "start_url": "/",
+        "scope": "/",
+        "display": "standalone",
+        "background_color": "#0b1020",
+        "theme_color": "#0b1020",
+        "icons": [
+            {"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+            {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+            {"src": "/static/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+        ],
+        "shortcuts": [
+            {"name": "Mis pedidos", "url": "/mis-pedidos", "icons": [{"src": "/static/icons/icon-192.png", "sizes": "192x192"}]},
+        ],
+    }
+    return Response(jsonify(datos).get_data(), mimetype="application/manifest+json")
+
+@app.route("/sw.js")
+def service_worker():
+    # Va en la raíz para poder controlar todo el sitio.
+    respuesta = make_response(send_from_directory(app.static_folder, "sw.js", mimetype="application/javascript"))
+    respuesta.headers["Cache-Control"] = "no-cache"
+    respuesta.headers["Service-Worker-Allowed"] = "/"
+    return respuesta
+
+@app.route("/offline")
+def sin_conexion():
+    return render_template("offline.html")
+
 @app.errorhandler(PyMongoError)
 def error_mongo(error):
     mensaje = "No fue posible conectar con la base de datos."
@@ -546,6 +892,7 @@ def error_mongo(error):
     return render_template("error.html", mensaje=mensaje), 503
 
 @app.errorhandler(400)
+@app.errorhandler(401)
 @app.errorhandler(403)
 @app.errorhandler(404)
 @app.errorhandler(405)
