@@ -29,7 +29,7 @@
 
 ## Decisiones del equipo
 - Folio: `GL-` + 6 caracteres hexadecimales aleatorios.
-- Vigencia: 7 días desde la compra.
+- Vigencia: la reserva dura 5 minutos desde la compra; después el pase pasa a VENCIDO y la pantalla muestra una cuenta regresiva.
 - El cliente ve: folio, estado, nombre, productos, total y vigencia. El administrador además ve dirección, teléfono y pago.
 - Si se cancela o vence: el validador lo rechaza y no lo modifica.
 
@@ -57,4 +57,4 @@
 | T12 | Versión publicada | Funciona con MongoDB y conserva datos | |
 
 ## Para probar T07 (vencido) en Render
-En Atlas, edita un pedido ACTIVO y pon `vence_en` en una fecha pasada, o define `VIGENCIA_DIAS=0` y compra.
+En Atlas, edita un pedido ACTIVO y pon `vence_en` en una fecha pasada, o simplemente espera 5 minutos después de comprar sin validar el pase.

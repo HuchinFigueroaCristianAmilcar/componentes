@@ -30,6 +30,7 @@
       {% elif p.estado == 'VENCIDO' %}Venció el {{ p.vence_en.strftime('%d/%m/%Y %H:%M') }}
       {% else %}Pase cancelado{% endif %}
     </span>
+    {% if p.estado == 'ACTIVO' %}<strong id="pase-cuenta" class="pase-cuenta" data-seg="{{ segundos_restantes(p) }}" aria-live="off"></strong>{% else %}<strong id="pase-cuenta" class="pase-cuenta" data-seg="0"></strong>{% endif %}
     <span class="pase-actualizado">Estado consultado {{ now_texto() }}</span>
   </footer>
 </article>

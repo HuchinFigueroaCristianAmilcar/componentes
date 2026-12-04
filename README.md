@@ -23,7 +23,7 @@ El QR **solo contiene un enlace con un token aleatorio**; no lleva nombre, telé
 |---|---|---|
 | ACTIVO | Existe, está vigente y no se ha usado | UTILIZADO, VENCIDO o CANCELADO |
 | UTILIZADO | El QR ya fue aceptado una vez | No vuelve a ACTIVO |
-| VENCIDO | Pasó `vence_en` (7 días por defecto) | Se rechaza |
+| VENCIDO | Pasó `vence_en` (a los 5 minutos de la reserva) | Se rechaza |
 | CANCELADO | El cliente o el admin lo anuló | Se rechaza |
 
 Un pase nunca tiene dos estados a la vez; `historial` guarda cada cambio con fecha y quién lo hizo.
@@ -55,7 +55,7 @@ así que si dos personas escanean al mismo tiempo solo la primera logra el cambi
 | `SECRET_KEY` | Firma de sesiones |
 | `ADMIN_EMAIL` | (opcional) correo que será administrador |
 | `NOMBRE_TIENDA` | (opcional) por defecto `Glitch` |
-| `VIGENCIA_DIAS` | (opcional) días de vigencia del pase, por defecto 7 |
+| `VIGENCIA_MINUTOS` | (opcional) minutos que dura la reserva, por defecto 5 |
 | `PUBLIC_URL` | (opcional) URL pública para los enlaces del QR |
 
 ## Cómo probar

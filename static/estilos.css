@@ -244,3 +244,5 @@ section[id] { scroll-margin-top: 6rem; }
   body { background: #fff !important; }
   .pase { box-shadow: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+.pase-cuenta { color: #fff; font-variant-numeric: tabular-nums; }

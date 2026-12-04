@@ -59,7 +59,7 @@ validaciones = base_datos["validaciones"]
 NOMBRE_TIENDA = os.environ.get("NOMBRE_TIENDA", "Glitch")
 ENVIO_COSTO = 129.0
 ENVIO_GRATIS_DESDE = 2000.0
-VIGENCIA_DIAS = int(os.environ.get("VIGENCIA_DIAS", "7"))  # días que dura un pase
+VIGENCIA_MINUTOS = int(os.environ.get("VIGENCIA_MINUTOS", "5"))  # la reserva dura 5 minutos
 ESTADOS_PASE = ("ACTIVO", "UTILIZADO", "VENCIDO", "CANCELADO")
 
 def leer_formulario(datos=None):
@@ -614,6 +614,8 @@ def admin_ejemplos():
 # Un pedido es la "reserva": al pagar recibe un folio, un token secreto para el
 # QR y el estado ACTIVO. Quien decide si un pase vale es esta API, no el QR.
 app.jinja_env.globals["qr_svg"] = lambda texto: Markup(svg_qr(texto))
+app.jinja_env.globals["segundos_restantes"] = lambda p: (
+    max(0, int((p["vence_en"] - datetime.now()).total_seconds())) if p.get("estado") == "ACTIVO" else 0)
 app.jinja_env.globals["now_texto"] = lambda: datetime.now().strftime("%d/%m/%Y %H:%M:%S")
 
 def nuevo_folio():
@@ -629,7 +631,7 @@ def campos_pase(folio, creado):
         "token_qr": secrets.token_urlsafe(16),  # aleatorio: no contiene datos personales
         "estado": "ACTIVO",
         "creado_en": creado,
-        "vence_en": creado + timedelta(days=VIGENCIA_DIAS),
+        "vence_en": creado + timedelta(minutes=VIGENCIA_MINUTOS),
         "utilizado_en": None,
         "validado_por": None,
         "historial": [{"estado": "ACTIVO", "fecha": creado, "por": "sistema"}],
@@ -696,6 +698,7 @@ def pase_publico(p):
         "total": p.get("total", 0),
         "creado_en": p["creado_en"].isoformat(),
         "vence_en": p["vence_en"].isoformat(),
+        "segundos_restantes": max(0, int((p["vence_en"] - datetime.now()).total_seconds())) if p["estado"] == "ACTIVO" else 0,
         "utilizado_en": p["utilizado_en"].isoformat() if p.get("utilizado_en") else None,
     }
 
